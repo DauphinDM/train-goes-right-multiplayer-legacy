@@ -31,6 +31,9 @@ cp bin/Release/net6.0/TrainGoesRight.MultiplayerMod.dll "<Game>/Mods/"
 
 ## Host
 
+Wait until the player character is visible before hosting. Hosting during the
+loader transition can crash the unfinished game code.
+
 ```text
 mp.host 4
 mp.status
