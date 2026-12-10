@@ -54,6 +54,10 @@ namespace TrainGoesRight.MultiplayerMod
             commands.Register("mp.lobby", "mp.lobby", "Print the current Steam lobby ID.",
                 ctx => string.IsNullOrEmpty(Coop.LobbyId) ? "No lobby" : Coop.LobbyId);
 
+            commands.Register("mp.browse", "mp.browse [friends]", "Open the public/friend lobby browser.",
+                ctx => { _ui?.OpenBrowserPage(string.Equals(ctx.Arg(0), "friends",
+                    StringComparison.OrdinalIgnoreCase)); return "Lobby browser opened"; });
+
             _ui = new MultiplayerUI(this);
             _registered = true;
             LoggerInstance.Msg("Multiplayer commands registered: mp.host, mp.join, mp.invite, mp.leave");

@@ -44,6 +44,8 @@ namespace TrainGoesRight.MultiplayerMod
         private bool _privateLobby;
         private bool _cheats;
         private bool _timeLock;
+        private GameObject _menuButton;
+        private bool _pendingBrowser;
         private GameObject _saveButton;
         private GameObject _maxButton;
         private GameObject _privacyButton;
@@ -56,6 +58,12 @@ namespace TrainGoesRight.MultiplayerMod
         private GameObject _inviteButton;
         private GameObject _leaveButton;
         private GameObject _hideButton;
+        private GameObject _browserPanel;
+        private GameObject _browserContent;
+        private GameObject _browserStatus;
+        private readonly List<GameObject> _browserRows = new List<GameObject>();
+        private bool _browserOpen;
+        private bool _browserFriends;
 
         public MultiplayerUI(MultiplayerMod mod)
         {
@@ -70,6 +78,17 @@ namespace TrainGoesRight.MultiplayerMod
                 if (SceneManager.GetActiveScene().name == "MainMenu")
                 {
                     EnsureMenuButton();
+                }
+
+                if (_menuButton != null)
+                {
+                    SetText(_menuButton, "MULTIPLAYER");
+                }
+
+                if (_pendingBrowser && _panelBuilt)
+                {
+                    _pendingBrowser = false;
+                    OpenBrowser();
                 }
 
                 if (Coop.IsHost)
@@ -101,6 +120,11 @@ namespace TrainGoesRight.MultiplayerMod
                 if (_lobbyOpen && _panelBuilt)
                 {
                     RefreshLobbyLabels();
+                }
+
+                if (_browserOpen)
+                {
+                    RefreshBrowser();
                 }
 
                 if (_panelBuilt)
@@ -139,6 +163,7 @@ namespace TrainGoesRight.MultiplayerMod
             var go = ReflectionUtil.AsGameObject(clone);
             go.name = "MultiplayerButton";
             go.SetActive(true);
+            _menuButton = go;
             var originalRect = original.GetComponent<RectTransform>();
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = originalRect.anchorMin;
@@ -243,7 +268,7 @@ namespace TrainGoesRight.MultiplayerMod
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(760, 520);
+            rect.sizeDelta = new Vector2(760, 600);
 
             var tabView = FindChild(_panel, "OuterContainer/InnerContainer/TabView");
             if (tabView != null)
@@ -274,10 +299,12 @@ namespace TrainGoesRight.MultiplayerMod
             _timeButton = CreateButton(buttonTemplate, _content.transform, "TimeButton", "Time lock: OFF",
                 new Vector2(0, -115), new Vector2(520, 44), ToggleTime);
 
+            CreateButton(buttonTemplate, _content.transform, "BrowseButton", "BROWSE LOBBIES",
+                new Vector2(0, -165), new Vector2(520, 44), OpenBrowser);
             _createButton = CreateButton(buttonTemplate, _content.transform, "CreateButton", "CREATE LOBBY",
-                new Vector2(-140, -190), new Vector2(250, 48), CreateLobby);
+                new Vector2(-140, -220), new Vector2(250, 48), CreateLobby);
             _backButton = CreateButton(buttonTemplate, _content.transform, "BackButton", "BACK",
-                new Vector2(140, -190), new Vector2(250, 48), CloseLobby);
+                new Vector2(140, -220), new Vector2(250, 48), CloseLobby);
 
             _panelBuilt = true;
         }
@@ -349,6 +376,181 @@ namespace TrainGoesRight.MultiplayerMod
             SetText(_inviteButton, "INVITE FRIENDS");
             SetText(_leaveButton, "LEAVE LOBBY");
             SetText(_hideButton, "HIDE");
+        }
+
+        public void OpenBrowserPage(bool friends = false)
+        {
+            if (!_panelBuilt)
+            {
+                _pendingBrowser = true;
+                OpenLobby();
+                if (!_panelBuilt)
+                {
+                    return;
+                }
+            }
+
+            OpenBrowser();
+            if (friends)
+            {
+                SwitchBrowser(true);
+            }
+        }
+
+        private void OpenBrowser()
+        {
+            if (!_panelBuilt)
+            {
+                return;
+            }
+
+            if (_browserPanel == null)
+            {
+                BuildBrowserPanel();
+            }
+
+            if (_browserPanel == null)
+            {
+                return;
+            }
+
+            _browserOpen = true;
+            _lobbyOpen = false;
+            _panel.SetActive(false);
+            _browserPanel.SetActive(true);
+            _browserFriends = false;
+            Coop.RefreshPublicLobbies();
+            RefreshBrowser();
+        }
+
+        private void CloseBrowser()
+        {
+            _browserOpen = false;
+            if (_browserPanel != null)
+            {
+                _browserPanel.SetActive(false);
+            }
+
+            _lobbyOpen = true;
+            if (_panel != null)
+            {
+                _panel.SetActive(true);
+            }
+        }
+
+        private void BuildBrowserPanel()
+        {
+            if (_panel == null)
+            {
+                return;
+            }
+
+            var clone = UnityEngine.Object.Instantiate(_panel, _canvasRoot.transform);
+            _browserPanel = ReflectionUtil.AsGameObject(clone);
+            _browserPanel.name = "MultiplayerBrowserPanel";
+            _browserPanel.SetActive(true);
+            var rect = _browserPanel.GetComponent<RectTransform>();
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(760, 600);
+
+            var lobbyContent = FindDescendant(_browserPanel, "LobbyContent");
+            if (lobbyContent != null)
+            {
+                lobbyContent.SetActive(false);
+            }
+
+            SetText(FindChild(_browserPanel, "OuterContainer/InnerContainer/Header/SettingsText"), "LOBBIES");
+
+            var buttonTemplate = FindDescendant(_browserPanel, "CloseButton");
+            _browserContent = new GameObject("BrowserContent", Il2CppType.From(typeof(RectTransform)));
+            _browserContent.transform.SetParent(
+                _browserPanel.transform.Find("OuterContainer/InnerContainer"), false);
+            var contentRect = _browserContent.GetComponent<RectTransform>();
+            contentRect.anchorMin = Vector2.zero;
+            contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(40, 30);
+            contentRect.offsetMax = new Vector2(-40, -70);
+
+            _browserStatus = CreateButton(buttonTemplate, _browserContent.transform, "BrowserStatus",
+                "Public lobbies", new Vector2(0, 125), new Vector2(520, 42), RefreshBrowser);
+            CreateButton(buttonTemplate, _browserContent.transform, "PublicTab", "PUBLIC",
+                new Vector2(-130, 80), new Vector2(240, 38), () => SwitchBrowser(false));
+            CreateButton(buttonTemplate, _browserContent.transform, "FriendsTab", "FRIENDS",
+                new Vector2(130, 80), new Vector2(240, 38), () => SwitchBrowser(true));
+
+            for (var i = 0; i < 5; i++)
+            {
+                var row = CreateButton(buttonTemplate, _browserContent.transform, "LobbyRow" + i,
+                    "No lobbies", new Vector2(0, 35 - i * 45), new Vector2(520, 38), () => { });
+                _browserRows.Add(row);
+            }
+
+            CreateButton(buttonTemplate, _browserContent.transform, "BrowserRefresh", "REFRESH",
+                new Vector2(-130, -205), new Vector2(240, 40), RefreshBrowser);
+            CreateButton(buttonTemplate, _browserContent.transform, "BrowserBack", "BACK",
+                new Vector2(130, -205), new Vector2(240, 40), CloseBrowser);
+        }
+
+        private void SwitchBrowser(bool friends)
+        {
+            _browserFriends = friends;
+            if (friends)
+            {
+                Coop.RefreshFriendLobbies();
+            }
+            else
+            {
+                Coop.RefreshPublicLobbies();
+            }
+
+            RefreshBrowser();
+        }
+
+        private void RefreshBrowser()
+        {
+            if (!_browserOpen)
+            {
+                return;
+            }
+
+            var entries = _browserFriends ? Coop.FriendLobbies : Coop.PublicLobbies;
+            SetText(_browserStatus, _browserFriends
+                ? "Friends' lobbies (" + entries.Count + ")"
+                : "Public lobbies (" + entries.Count + ")");
+
+            for (var i = 0; i < _browserRows.Count; i++)
+            {
+                var row = _browserRows[i];
+                if (i < entries.Count)
+                {
+                    var entry = entries[i];
+                    SetText(row, entry.ToString());
+                    var button = row.GetComponent<Button>();
+                    if (button != null)
+                    {
+                        button.onClick.RemoveAllListeners();
+                        var id = entry.Id;
+                        AddClick(button, () => JoinFromBrowser(id));
+                    }
+
+                    row.SetActive(true);
+                }
+                else
+                {
+                    SetText(row, "");
+                    row.SetActive(false);
+                }
+            }
+        }
+
+        private void JoinFromBrowser(string id)
+        {
+            MelonLogger.Msg(Coop.JoinLobby(id));
+            _browserOpen = false;
+            if (_browserPanel != null)
+            {
+                _browserPanel.SetActive(false);
+            }
         }
 
         private void CreateLobby()
