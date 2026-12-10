@@ -29,6 +29,33 @@ dotnet build -c Release
 cp bin/Release/net6.0/TrainGoesRight.MultiplayerMod.dll "<Game>/Mods/"
 ```
 
+## Native UI
+
+The mod adds a native **MULTIPLAYER** button to the main menu and a lobby panel
+built by cloning the game's own Settings parchment panel and button prefabs.
+
+Because the main-menu button row is a fixed layout, the Multiplayer button
+replaces the Wishlist button in that row; all other buttons are untouched.
+
+Lobby panel:
+
+- `Save: ...` — cycles through `.sav` files in the game's persistent data.
+- `Max players: 2..8`.
+- `Lobby: Public/Private`.
+- `Cheats: ON/OFF` (server flag).
+- `Time lock: ON/OFF` (freezes the game clock through `TimeCommands`).
+- `CREATE LOBBY` — loads the selected save, then starts the Steam lobby once the
+  player is active.
+- `BACK`.
+
+Host bar (appears after the lobby starts):
+
+- lobby code,
+- `Lobby: Public/Private` toggle, live via Steam `Lobby.SetPublic/SetPrivate`,
+- `INVITE FRIENDS` — Steam invite overlay,
+- `LEAVE LOBBY`,
+- `HIDE`.
+
 ## CLI
 
 `mpctl.py` talks to ModKit's remote command port (`27016`):

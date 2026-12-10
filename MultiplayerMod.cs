@@ -16,14 +16,20 @@ namespace TrainGoesRight.MultiplayerMod
     public sealed class MultiplayerMod : MelonMod
     {
         private bool _registered;
+        private MultiplayerUI _ui;
 
         public override void OnUpdate()
         {
-            if (_registered || ModKitMod.Instance?.Commands == null)
+            if (!_registered && ModKitMod.Instance?.Commands != null)
             {
-                return;
+                Register();
             }
 
+            _ui?.Update();
+        }
+
+        private void Register()
+        {
             var commands = ModKitMod.Instance.Commands;
 
             commands.Register("mp.status", "mp.status", "Show host/client/lobby state.",
@@ -48,6 +54,7 @@ namespace TrainGoesRight.MultiplayerMod
             commands.Register("mp.lobby", "mp.lobby", "Print the current Steam lobby ID.",
                 ctx => string.IsNullOrEmpty(Coop.LobbyId) ? "No lobby" : Coop.LobbyId);
 
+            _ui = new MultiplayerUI(this);
             _registered = true;
             LoggerInstance.Msg("Multiplayer commands registered: mp.host, mp.join, mp.invite, mp.leave");
         }

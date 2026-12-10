@@ -1,0 +1,575 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Il2CppInterop.Runtime;
+using MelonLoader;
+using TrainGoesRight.ModKit;
+using TrainGoesRight.ModKit.Core;
+using TrainGoesRight.ModKit.Game;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Il2CppTMPro;
+
+namespace TrainGoesRight.MultiplayerMod
+{
+    /// <summary>
+    /// Native-looking main-menu button and lobby panel, built by cloning the
+    /// game's own New Game button and Settings parchment panel.
+    /// </summary>
+    public sealed class MultiplayerUI
+    {
+        private const string MenuButtonPath = "Canvas/AspectRatioFilter/ButtonRegion/Four/WishlistButton/Button";
+        private const string MenuButtonTemplatePath =
+            "Canvas/AspectRatioFilter/ButtonRegion/Two/SettingsButton/Button";
+        private const string MenuButtonParentPath = "Canvas/AspectRatioFilter/ButtonRegion/Four";
+        private const string SettingsPanelPath = "Canvas/Panel";
+
+        private readonly MultiplayerMod _mod;
+        private GameObject _canvasRoot;
+        private GameObject _panel;
+        private GameObject _content;
+        private GameObject _hostBar;
+        private GameObject _hostBarContent;
+        private bool _menuButtonCreated;
+        private bool _panelBuilt;
+        private bool _waitingForSettingsPanel;
+        private bool _hostBarBuilt;
+        private bool _lobbyOpen;
+        private readonly List<string> _saves = new List<string>();
+        private int _saveIndex;
+        private int _maxPlayers = 4;
+        private bool _privateLobby;
+        private bool _cheats;
+        private bool _timeLock;
+        private GameObject _saveButton;
+        private GameObject _maxButton;
+        private GameObject _privacyButton;
+        private GameObject _cheatsButton;
+        private GameObject _timeButton;
+        private GameObject _codeText;
+        private GameObject _privacyHostButton;
+        private GameObject _createButton;
+        private GameObject _backButton;
+        private GameObject _inviteButton;
+        private GameObject _leaveButton;
+        private GameObject _hideButton;
+
+        public MultiplayerUI(MultiplayerMod mod)
+        {
+            _mod = mod;
+            LoadSaves();
+        }
+
+        public void Update()
+        {
+            try
+            {
+                if (SceneManager.GetActiveScene().name == "MainMenu")
+                {
+                    EnsureMenuButton();
+                }
+
+                if (Coop.IsHost)
+                {
+                    EnsureHostBar();
+                    UpdateHostBar();
+                }
+
+                if (_waitingForSettingsPanel && !_panelBuilt)
+                {
+                    var template = ReflectionUtil.FindGameObject(SettingsPanelPath);
+                    if (template != null)
+                    {
+                        _waitingForSettingsPanel = false;
+                        BuildLobbyPanel();
+                        if (_panel != null)
+                        {
+                            _lobbyOpen = true;
+                            _panel.SetActive(true);
+                        }
+                    }
+                }
+
+                if (_lobbyOpen && _panel != null && !_panel.activeSelf)
+                {
+                    _panel.SetActive(true);
+                }
+
+                if (_lobbyOpen && _panelBuilt)
+                {
+                    RefreshLobbyLabels();
+                }
+
+                if (_panelBuilt)
+                {
+                    var originalPanel = ReflectionUtil.FindGameObject(SettingsPanelPath);
+                    if (originalPanel != null && originalPanel != _panel && originalPanel.activeSelf)
+                    {
+                        originalPanel.SetActive(false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Warning("Multiplayer UI: " + ex.Message);
+            }
+        }
+
+        private void EnsureMenuButton()
+        {
+            if (_menuButtonCreated)
+            {
+                return;
+            }
+
+            var template = ReflectionUtil.FindGameObject(MenuButtonTemplatePath);
+            var parent = ReflectionUtil.FindGameObject(MenuButtonParentPath);
+            var original = ReflectionUtil.FindGameObject(MenuButtonPath);
+            if (template == null || parent == null || original == null)
+            {
+                return;
+            }
+
+            // Clone the Settings button (only a Button, no Wishlist store
+            // listener) into the Wishlist slot, then hide the original.
+            var clone = UnityEngine.Object.Instantiate(template, parent.transform);
+            var go = ReflectionUtil.AsGameObject(clone);
+            go.name = "MultiplayerButton";
+            go.SetActive(true);
+            var originalRect = original.GetComponent<RectTransform>();
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = originalRect.anchorMin;
+            rect.anchorMax = originalRect.anchorMax;
+            rect.pivot = originalRect.pivot;
+            rect.anchoredPosition = originalRect.anchoredPosition;
+            rect.sizeDelta = originalRect.sizeDelta;
+            original.transform.parent.gameObject.SetActive(false);
+            SetText(go, "MULTIPLAYER");
+
+            _menuButtonCreated = true;
+            try
+            {
+                var button = go.GetComponent<Button>();
+                if (button != null)
+                {
+                    button.onClick.RemoveAllListeners();
+                    AddClick(button, OpenLobby);
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Warning("Multiplayer button listener: " + ex.Message);
+            }
+
+            MelonLogger.Msg("Multiplayer main-menu button created");
+        }
+
+        private void EnsureCanvas()
+        {
+            if (_canvasRoot != null)
+            {
+                return;
+            }
+
+            _canvasRoot = new GameObject("MultiplayerCanvas");
+            UnityEngine.Object.DontDestroyOnLoad(_canvasRoot);
+            var canvas = _canvasRoot.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 200;
+            var scaler = _canvasRoot.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            _canvasRoot.AddComponent<GraphicRaycaster>();
+        }
+
+        private void OpenLobby()
+        {
+            EnsureCanvas();
+            if (!_panelBuilt)
+            {
+                var template = ReflectionUtil.FindGameObject(SettingsPanelPath);
+                if (template == null)
+                {
+                    // The settings panel is instantiated by the Settings button;
+                    // click it, then clone on the next frame.
+                    var settingsButton = ReflectionUtil.FindGameObject(
+                        "Canvas/AspectRatioFilter/ButtonRegion/Two/SettingsButton/Button");
+                    var button = settingsButton?.GetComponent<Button>();
+                    if (button != null)
+                    {
+                        button.onClick.Invoke();
+                        _waitingForSettingsPanel = true;
+                        return;
+                    }
+                }
+
+                BuildLobbyPanel();
+            }
+
+            if (_panel == null)
+            {
+                return;
+            }
+
+            _lobbyOpen = true;
+            _panel.SetActive(true);
+            RefreshLobbyLabels();
+        }
+
+        private void BuildLobbyPanel()
+        {
+            var template = ReflectionUtil.FindGameObject(SettingsPanelPath);
+            if (template == null)
+            {
+                MelonLogger.Warning("Settings panel template not found");
+                return;
+            }
+
+            var clone = UnityEngine.Object.Instantiate(template, _canvasRoot.transform);
+            _panel = ReflectionUtil.AsGameObject(clone);
+            if (_panel == null)
+            {
+                return;
+            }
+
+            _panel.name = "MultiplayerLobbyPanel";
+            _panel.SetActive(true);
+            template.SetActive(false);
+            var rect = _panel.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(760, 520);
+
+            var tabView = FindChild(_panel, "OuterContainer/InnerContainer/TabView");
+            if (tabView != null)
+            {
+                tabView.SetActive(false);
+            }
+
+            var title = FindChild(_panel, "OuterContainer/InnerContainer/Header/SettingsText");
+            SetText(title, "MULTIPLAYER");
+
+            _content = new GameObject("LobbyContent", Il2CppType.From(typeof(RectTransform)));
+            _content.transform.SetParent(_panel.transform.Find("OuterContainer/InnerContainer"), false);
+            var contentRect = _content.GetComponent<RectTransform>();
+            contentRect.anchorMin = Vector2.zero;
+            contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(40, 30);
+            contentRect.offsetMax = new Vector2(-40, -70);
+
+            var buttonTemplate = FindDescendant(_panel, "CloseButton");
+            _saveButton = CreateButton(buttonTemplate, _content.transform, "SaveButton", "Save: ...",
+                new Vector2(0, 105), new Vector2(520, 44), CycleSave);
+            _maxButton = CreateButton(buttonTemplate, _content.transform, "MaxButton", "Max players: 4",
+                new Vector2(0, 50), new Vector2(520, 44), CycleMax);
+            _privacyButton = CreateButton(buttonTemplate, _content.transform, "PrivacyButton", "Lobby: Public",
+                new Vector2(0, -5), new Vector2(520, 44), TogglePrivacy);
+            _cheatsButton = CreateButton(buttonTemplate, _content.transform, "CheatsButton", "Cheats: OFF",
+                new Vector2(0, -60), new Vector2(520, 44), ToggleCheats);
+            _timeButton = CreateButton(buttonTemplate, _content.transform, "TimeButton", "Time lock: OFF",
+                new Vector2(0, -115), new Vector2(520, 44), ToggleTime);
+
+            _createButton = CreateButton(buttonTemplate, _content.transform, "CreateButton", "CREATE LOBBY",
+                new Vector2(-140, -190), new Vector2(250, 48), CreateLobby);
+            _backButton = CreateButton(buttonTemplate, _content.transform, "BackButton", "BACK",
+                new Vector2(140, -190), new Vector2(250, 48), CloseLobby);
+
+            _panelBuilt = true;
+        }
+
+        private void EnsureHostBar()
+        {
+            if (_hostBarBuilt)
+            {
+                return;
+            }
+
+            var template = _panel ?? ReflectionUtil.FindGameObject(SettingsPanelPath);
+            if (template == null)
+            {
+                return;
+            }
+
+            EnsureCanvas();
+            var clone = UnityEngine.Object.Instantiate(template, _canvasRoot.transform);
+            _hostBar = ReflectionUtil.AsGameObject(clone);
+            _hostBar.name = "MultiplayerHostBar";
+            _hostBar.SetActive(true);
+            var rect = _hostBar.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0, 1);
+            rect.pivot = new Vector2(0, 1);
+            rect.anchoredPosition = new Vector2(20, -20);
+            rect.sizeDelta = new Vector2(520, 250);
+
+            var tabView = FindChild(_hostBar, "OuterContainer/InnerContainer/TabView");
+            if (tabView != null)
+            {
+                tabView.SetActive(false);
+            }
+
+            SetText(FindChild(_hostBar, "OuterContainer/InnerContainer/Header/SettingsText"), "LOBBY");
+            var buttonTemplate = FindDescendant(_hostBar, "CloseButton");
+            _hostBarContent = new GameObject("HostContent", Il2CppType.From(typeof(RectTransform)));
+            _hostBarContent.transform.SetParent(_hostBar.transform.Find("OuterContainer/InnerContainer"), false);
+            var contentRect = _hostBarContent.GetComponent<RectTransform>();
+            contentRect.anchorMin = Vector2.zero;
+            contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(30, 20);
+            contentRect.offsetMax = new Vector2(-30, -60);
+
+            _codeText = CreateButton(buttonTemplate, _hostBarContent.transform, "CodeText", "Code: ...",
+                new Vector2(0, 55), new Vector2(420, 40), () => Coop.Invite());
+            _privacyHostButton = CreateButton(buttonTemplate, _hostBarContent.transform, "HostPrivacy",
+                "Lobby: Public", new Vector2(0, 5), new Vector2(420, 40), ToggleHostPrivacy);
+            _inviteButton = CreateButton(buttonTemplate, _hostBarContent.transform, "InviteButton",
+                "INVITE FRIENDS", new Vector2(0, -45), new Vector2(420, 40), () => Coop.Invite());
+            _leaveButton = CreateButton(buttonTemplate, _hostBarContent.transform, "LeaveButton",
+                "LEAVE LOBBY", new Vector2(0, -95), new Vector2(420, 40), LeaveLobby);
+            _hideButton = CreateButton(buttonTemplate, _hostBarContent.transform, "HideButton",
+                "HIDE", new Vector2(0, -145), new Vector2(420, 40), () => _hostBar.SetActive(false));
+
+            _hostBarBuilt = true;
+        }
+
+        private void UpdateHostBar()
+        {
+            if (_hostBar == null || !_hostBar.activeSelf)
+            {
+                return;
+            }
+
+            var id = Coop.LobbyId;
+            SetText(_codeText, "Code: " + (string.IsNullOrEmpty(id) ? "creating..." : id));
+            SetText(_privacyHostButton, "Lobby: " + (Coop.IsPrivate ? "Private" : "Public"));
+            SetText(_inviteButton, "INVITE FRIENDS");
+            SetText(_leaveButton, "LEAVE LOBBY");
+            SetText(_hideButton, "HIDE");
+        }
+
+        private void CreateLobby()
+        {
+            var save = _saves.Count == 0 ? "Goes Right1" : _saves[_saveIndex];
+            var result = Coop.HostWithSave(save, _maxPlayers, _privateLobby, _cheats, _timeLock);
+            MelonLogger.Msg(result);
+            _lobbyOpen = false;
+            if (_panel != null)
+            {
+                _panel.SetActive(false);
+            }
+
+            EnsureHostBar();
+        }
+
+        private void CloseLobby()
+        {
+            _lobbyOpen = false;
+            if (_panel != null)
+            {
+                _panel.SetActive(false);
+            }
+        }
+
+        private void CycleSave()
+        {
+            if (_saves.Count == 0)
+            {
+                return;
+            }
+
+            _saveIndex = (_saveIndex + 1) % _saves.Count;
+            RefreshLobbyLabels();
+        }
+
+        private void CycleMax()
+        {
+            _maxPlayers = _maxPlayers >= 8 ? 2 : _maxPlayers + 1;
+            RefreshLobbyLabels();
+        }
+
+        private void TogglePrivacy()
+        {
+            _privateLobby = !_privateLobby;
+            RefreshLobbyLabels();
+        }
+
+        private void ToggleCheats()
+        {
+            _cheats = !_cheats;
+            Coop.CheatsEnabled = _cheats;
+            RefreshLobbyLabels();
+        }
+
+        private void ToggleTime()
+        {
+            _timeLock = !_timeLock;
+            RefreshLobbyLabels();
+        }
+
+        private void ToggleHostPrivacy()
+        {
+            var result = Coop.SetPrivacy(!Coop.IsPrivate);
+            MelonLogger.Msg(result);
+            UpdateHostBar();
+        }
+
+        private void LeaveLobby()
+        {
+            MelonLogger.Msg(Coop.Leave());
+            if (_hostBar != null)
+            {
+                _hostBar.SetActive(false);
+            }
+        }
+
+        private void RefreshLobbyLabels()
+        {
+            var save = _saves.Count == 0 ? "Goes Right1" : _saves[_saveIndex];
+            SetText(FindChild(_panel, "OuterContainer/InnerContainer/Header/SettingsText"), "MULTIPLAYER");
+            SetText(_saveButton, "Save: " + save);
+            SetText(_maxButton, "Max players: " + _maxPlayers);
+            SetText(_privacyButton, "Lobby: " + (_privateLobby ? "Private" : "Public"));
+            SetText(_cheatsButton, "Cheats: " + (_cheats ? "ON" : "OFF"));
+            SetText(_timeButton, "Time lock: " + (_timeLock ? "ON" : "OFF"));
+            SetText(_createButton, "CREATE LOBBY");
+            SetText(_backButton, "BACK");
+        }
+
+        private void LoadSaves()
+        {
+            try
+            {
+                var root = Application.persistentDataPath;
+                foreach (var file in Directory.GetFiles(root, "*.sav", SearchOption.AllDirectories))
+                {
+                    _saves.Add(Path.GetFileNameWithoutExtension(file));
+                }
+            }
+            catch
+            {
+            }
+
+            if (_saves.Count == 0)
+            {
+                _saves.Add("Goes Right1");
+            }
+
+            _saves.Sort(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private GameObject CreateButton(GameObject template, Transform parent, string name, string text,
+            Vector2 position, Vector2 size, Action onClick)
+        {
+            if (template == null)
+            {
+                return null;
+            }
+
+            var clone = UnityEngine.Object.Instantiate(template, parent);
+            var go = ReflectionUtil.AsGameObject(clone);
+            go.name = name;
+            go.SetActive(true);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            SetText(go, text);
+            var button = go.GetComponent<Button>();
+            if (button != null)
+            {
+                button.onClick.RemoveAllListeners();
+                AddClick(button, onClick);
+            }
+
+            return go;
+        }
+
+        private static void AddClick(Button button, Action action)
+        {
+            var unityAction = DelegateSupport.ConvertDelegate<UnityAction>(action);
+            button.onClick.AddListener(unityAction);
+        }
+
+        private static void SetText(GameObject root, string text)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            var textObject = FindDescendant(root, "Text (TMP)") ??
+                             FindDescendant(root, "SettingsText") ??
+                             root;
+            var component = textObject.GetComponent<TextMeshProUGUI>();
+            if (component != null)
+            {
+                component.SetText(text);
+                component.ForceMeshUpdate();
+            }
+        }
+
+        private static GameObject FindDescendant(GameObject root, string name)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            var stack = new Stack<Transform>();
+            stack.Push(root.transform);
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                for (var i = 0; i < current.childCount; i++)
+                {
+                    var child = current.GetChild(i);
+                    if (child.name == name)
+                    {
+                        return child.gameObject;
+                    }
+
+                    stack.Push(child);
+                }
+            }
+
+            return null;
+        }
+
+        private static GameObject FindChild(GameObject root, string path)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            var current = root.transform;
+            foreach (var part in path.Split('/'))
+            {
+                Transform next = null;
+                for (var i = 0; i < current.childCount; i++)
+                {
+                    var child = current.GetChild(i);
+                    if (child.name == part)
+                    {
+                        next = child;
+                        break;
+                    }
+                }
+
+                if (next == null)
+                {
+                    return null;
+                }
+
+                current = next;
+            }
+
+            return current.gameObject;
+        }
+    }
+}
