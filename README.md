@@ -1,0 +1,73 @@
+# Train Goes Right Multiplayer Mod
+
+Re-enables the game's unfinished Steam co-op stack. The demo still ships
+`SteamLobby`, `FacepunchTransport`, `NetworkManager`, `CoopController` and the
+network prefab registry, but never creates the network manager or lobby object.
+
+This mod creates them at runtime, starts a Steam lobby, and exposes host/client
+commands through
+[Train Goes Right ModKit](https://github.com/DauphinDM/train-goes-right-modkit).
+
+## Requirements
+
+- Train Goes Right Demo `0.3.3.5` (same build on both machines)
+- MelonLoader 0.7.3
+- ModKit 0.3.0 or newer
+- Steam running and logged in
+- Both players install this mod and ModKit
+
+## Install
+
+```bash
+git clone https://github.com/DauphinDM/train-goes-right-modkit.git
+cd train-goes-right-modkit
+./scripts/build.sh
+./scripts/install.sh
+
+cd ../train-goes-right-multiplayer
+dotnet build -c Release
+cp bin/Release/net6.0/TrainGoesRight.MultiplayerMod.dll "<Game>/Mods/"
+```
+
+## Host
+
+```text
+mp.host 4
+mp.status
+mp.invite
+```
+
+`mp.host` creates a Steam lobby and starts `NetworkManager.StartHost`. The
+lobby ID is printed by the game log and is available with `mp.lobby`. Use
+`mp.invite` to open the Steam invite overlay.
+
+## Join
+
+Accept a Steam invite, or use the lobby ID:
+
+```text
+mp.join 109775242715009703
+mp.status
+```
+
+## Leave
+
+```text
+mp.leave
+```
+
+## Current limitations
+
+- This is a best-effort re-enable of unfinished code. Hosting is verified: the
+  lobby is created, `NetworkManager` reports `IsHost=true`, and Steam lobby
+  creation succeeds.
+- Joining requires a second Steam account/game instance; test that before
+  relying on it for a real session.
+- The original demo may not network every gameplay system. Network prefab
+  registration, scene ownership and late-join behavior were never finished.
+- Same game and mod versions are required.
+- Do not use with players who have not agreed to modded multiplayer.
+
+## License
+
+MIT.

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>TrainGoesRight.MultiplayerMod</AssemblyName>
+    <RootNamespace>TrainGoesRight.MultiplayerMod</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <GameDir Condition="'$(GameDir)' == ''">/home/snobbledev/.local/share/Steam/steamapps/common/Train Goes Right Demo</GameDir>
+    <UnityPath Condition="'$(UnityPath)' == ''">$(GameDir)/MelonLoader/Il2CppAssemblies</UnityPath>
+    <MelonPath Condition="'$(MelonPath)' == ''">$(GameDir)/MelonLoader/net6</MelonPath>
+    <ModKitDll Condition="'$(ModKitDll)' == ''">../train-goes-right-modkit/bin/Release/net6.0/TrainGoesRight.ModKit.dll</ModKitDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="MelonLoader"><HintPath>$(MelonPath)/MelonLoader.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TrainGoesRight.ModKit"><HintPath>$(ModKitDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(UnityPath)/Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2CppInterop.Runtime"><HintPath>$(MelonPath)/Il2CppInterop.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2CppSystem"><HintPath>$(UnityPath)/Il2CppSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(UnityPath)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityPath)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
