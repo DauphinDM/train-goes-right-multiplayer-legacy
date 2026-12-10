@@ -23,7 +23,7 @@ namespace TrainGoesRight.MultiplayerMod
     {
         private const string MenuButtonPath = "Canvas/AspectRatioFilter/ButtonRegion/Four/WishlistButton/Button";
         private const string MenuButtonTemplatePath =
-            "Canvas/AspectRatioFilter/ButtonRegion/Two/SettingsButton/Button";
+            "Canvas/AspectRatioFilter/ButtonRegion/One/StartGameButton/ContinueButton";
         private const string MenuButtonParentPath = "Canvas/AspectRatioFilter/ButtonRegion/Four";
         private const string SettingsPanelPath = "Canvas/Panel";
 
@@ -55,6 +55,7 @@ namespace TrainGoesRight.MultiplayerMod
         private GameObject _privacyHostButton;
         private GameObject _createButton;
         private GameObject _backButton;
+        private GameObject _browseButton;
         private GameObject _inviteButton;
         private GameObject _leaveButton;
         private GameObject _hideButton;
@@ -164,6 +165,19 @@ namespace TrainGoesRight.MultiplayerMod
             go.name = "MultiplayerButton";
             go.SetActive(true);
             _menuButton = go;
+            foreach (var component in go.GetComponents<Component>())
+            {
+                if (component is Button || component is Graphic || component is TMP_Text ||
+                    component is CanvasRenderer)
+                {
+                    continue;
+                }
+
+                if (component is Behaviour behaviour)
+                {
+                    behaviour.enabled = false;
+                }
+            }
             var originalRect = original.GetComponent<RectTransform>();
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = originalRect.anchorMin;
@@ -299,7 +313,7 @@ namespace TrainGoesRight.MultiplayerMod
             _timeButton = CreateButton(buttonTemplate, _content.transform, "TimeButton", "Time lock: OFF",
                 new Vector2(0, -115), new Vector2(520, 44), ToggleTime);
 
-            CreateButton(buttonTemplate, _content.transform, "BrowseButton", "BROWSE LOBBIES",
+            _browseButton = CreateButton(buttonTemplate, _content.transform, "BrowseButton", "BROWSE LOBBIES",
                 new Vector2(0, -165), new Vector2(520, 44), OpenBrowser);
             _createButton = CreateButton(buttonTemplate, _content.transform, "CreateButton", "CREATE LOBBY",
                 new Vector2(-140, -220), new Vector2(250, 48), CreateLobby);
@@ -513,6 +527,7 @@ namespace TrainGoesRight.MultiplayerMod
                 return;
             }
 
+            SetText(FindChild(_browserPanel, "OuterContainer/InnerContainer/Header/SettingsText"), "LOBBIES");
             var entries = _browserFriends ? Coop.FriendLobbies : Coop.PublicLobbies;
             SetText(_browserStatus, _browserFriends
                 ? "Friends' lobbies (" + entries.Count + ")"
@@ -639,6 +654,7 @@ namespace TrainGoesRight.MultiplayerMod
             SetText(_timeButton, "Time lock: " + (_timeLock ? "ON" : "OFF"));
             SetText(_createButton, "CREATE LOBBY");
             SetText(_backButton, "BACK");
+            SetText(_browseButton, "BROWSE LOBBIES");
         }
 
         private void LoadSaves()
