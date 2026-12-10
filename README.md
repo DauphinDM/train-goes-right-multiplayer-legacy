@@ -46,6 +46,9 @@ Lobby panel:
 - `Time lock: ON/OFF` (freezes the game clock through `TimeCommands`).
 - `CREATE LOBBY` — loads the selected save, then starts the Steam lobby once the
   player is active.
+- `BROWSE LOBBIES` — public lobbies via Steam `LobbyList`, or private/public
+  friend lobbies via each `Friend.Lobby`; rows show name, members and ID, click
+  to join.
 - `BACK`.
 
 Host bar (appears after the lobby starts):

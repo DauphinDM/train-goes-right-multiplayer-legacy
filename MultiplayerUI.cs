@@ -62,6 +62,8 @@ namespace TrainGoesRight.MultiplayerMod
         private GameObject _browserPanel;
         private GameObject _browserContent;
         private GameObject _browserStatus;
+        private GameObject _publicTab;
+        private GameObject _friendsTab;
         private readonly List<GameObject> _browserRows = new List<GameObject>();
         private bool _browserOpen;
         private bool _browserFriends;
@@ -487,9 +489,9 @@ namespace TrainGoesRight.MultiplayerMod
 
             _browserStatus = CreateButton(buttonTemplate, _browserContent.transform, "BrowserStatus",
                 "Public lobbies", new Vector2(0, 125), new Vector2(520, 42), RefreshBrowser);
-            CreateButton(buttonTemplate, _browserContent.transform, "PublicTab", "PUBLIC",
+            _publicTab = CreateButton(buttonTemplate, _browserContent.transform, "PublicTab", "PUBLIC",
                 new Vector2(-130, 80), new Vector2(240, 38), () => SwitchBrowser(false));
-            CreateButton(buttonTemplate, _browserContent.transform, "FriendsTab", "FRIENDS",
+            _friendsTab = CreateButton(buttonTemplate, _browserContent.transform, "FriendsTab", "FRIENDS",
                 new Vector2(130, 80), new Vector2(240, 38), () => SwitchBrowser(true));
 
             for (var i = 0; i < 5; i++)
@@ -528,6 +530,8 @@ namespace TrainGoesRight.MultiplayerMod
             }
 
             SetText(FindChild(_browserPanel, "OuterContainer/InnerContainer/Header/SettingsText"), "LOBBIES");
+            SetText(_publicTab, "PUBLIC");
+            SetText(_friendsTab, "FRIENDS");
             var entries = _browserFriends ? Coop.FriendLobbies : Coop.PublicLobbies;
             SetText(_browserStatus, _browserFriends
                 ? "Friends' lobbies (" + entries.Count + ")"
@@ -560,7 +564,8 @@ namespace TrainGoesRight.MultiplayerMod
 
         private void JoinFromBrowser(string id)
         {
-            MelonLogger.Msg(Coop.JoinLobby(id));
+            var save = _saves.Count == 0 ? "Goes Right1" : _saves[_saveIndex];
+            MelonLogger.Msg(Coop.JoinLobby(id, save));
             _browserOpen = false;
             if (_browserPanel != null)
             {
