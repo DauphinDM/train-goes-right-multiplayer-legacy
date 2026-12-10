@@ -167,7 +167,7 @@ namespace TrainGoesRight.MultiplayerMod
             go.name = "MultiplayerButton";
             go.SetActive(true);
             _menuButton = go;
-            foreach (var component in go.GetComponents<Component>())
+            foreach (var component in go.GetComponentsInChildren<Component>(true))
             {
                 if (component is Button || component is Graphic || component is TMP_Text ||
                     component is CanvasRenderer)
