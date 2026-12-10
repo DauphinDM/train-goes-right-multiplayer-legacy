@@ -1,3 +1,7 @@
+> **Legacy demo mod.** This targets the old demo build and is superseded by
+> [train-goes-right-lobby-ui](https://github.com/DauphinDM/train-goes-right-lobby-ui)
+> for the retail game.
+
 # Train Goes Right Multiplayer Mod
 
 Re-enables the game's unfinished Steam co-op stack. The demo still ships

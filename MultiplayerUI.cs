@@ -22,9 +22,6 @@ namespace TrainGoesRight.MultiplayerMod
     public sealed class MultiplayerUI
     {
         private const string MenuButtonPath = "Canvas/AspectRatioFilter/ButtonRegion/Four/WishlistButton/Button";
-        private const string MenuButtonTemplatePath =
-            "Canvas/AspectRatioFilter/ButtonRegion/One/StartGameButton/ContinueButton";
-        private const string MenuButtonParentPath = "Canvas/AspectRatioFilter/ButtonRegion/Four";
         private const string SettingsPanelPath = "Canvas/Panel";
 
         private readonly MultiplayerMod _mod;
@@ -65,6 +62,9 @@ namespace TrainGoesRight.MultiplayerMod
         private GameObject _publicTab;
         private GameObject _friendsTab;
         private readonly List<GameObject> _browserRows = new List<GameObject>();
+        private static readonly Dictionary<GameObject, string> TextCache =
+            new Dictionary<GameObject, string>();
+        private float _lastBrowserRefresh;
         private bool _browserOpen;
         private bool _browserFriends;
 
@@ -120,14 +120,16 @@ namespace TrainGoesRight.MultiplayerMod
                     _panel.SetActive(true);
                 }
 
-                if (_lobbyOpen && _panelBuilt)
+                if (_lobbyOpen && _panelBuilt && Time.realtimeSinceStartup - _lastBrowserRefresh > 0.5f)
                 {
                     RefreshLobbyLabels();
+                    _lastBrowserRefresh = Time.realtimeSinceStartup;
                 }
 
-                if (_browserOpen)
+                if (_browserOpen && Time.realtimeSinceStartup - _lastBrowserRefresh > 0.5f)
                 {
                     RefreshBrowser();
+                    _lastBrowserRefresh = Time.realtimeSinceStartup;
                 }
 
                 if (_panelBuilt)
@@ -152,34 +154,21 @@ namespace TrainGoesRight.MultiplayerMod
                 return;
             }
 
-            var template = ReflectionUtil.FindGameObject(MenuButtonTemplatePath);
-            var parent = ReflectionUtil.FindGameObject(MenuButtonParentPath);
             var original = ReflectionUtil.FindGameObject(MenuButtonPath);
-            if (template == null || parent == null || original == null)
+            if (original == null)
             {
                 return;
             }
 
-            // Clone the Settings button (only a Button, no Wishlist store
-            // listener) into the Wishlist slot, then hide the original.
-            var clone = UnityEngine.Object.Instantiate(template, parent.transform);
+            // Clone the Wishlist button into its own slot. Keep the original
+            // parent scripts intact for the menu layout, and disable only the
+            // clone's non-UI scripts so its store click/re-localization cannot
+            // run.
+            var clone = UnityEngine.Object.Instantiate(original, original.transform.parent);
             var go = ReflectionUtil.AsGameObject(clone);
             go.name = "MultiplayerButton";
             go.SetActive(true);
             _menuButton = go;
-            foreach (var component in go.GetComponentsInChildren<Component>(true))
-            {
-                if (component is Button || component is Graphic || component is TMP_Text ||
-                    component is CanvasRenderer)
-                {
-                    continue;
-                }
-
-                if (component is Behaviour behaviour)
-                {
-                    behaviour.enabled = false;
-                }
-            }
             var originalRect = original.GetComponent<RectTransform>();
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = originalRect.anchorMin;
@@ -187,7 +176,8 @@ namespace TrainGoesRight.MultiplayerMod
             rect.pivot = originalRect.pivot;
             rect.anchoredPosition = originalRect.anchoredPosition;
             rect.sizeDelta = originalRect.sizeDelta;
-            original.transform.parent.gameObject.SetActive(false);
+            original.SetActive(false);
+            DisableClonedScripts(go);
             SetText(go, "MULTIPLAYER");
 
             _menuButtonCreated = true;
@@ -279,6 +269,7 @@ namespace TrainGoesRight.MultiplayerMod
 
             _panel.name = "MultiplayerLobbyPanel";
             _panel.SetActive(true);
+            DisableClonedScripts(_panel);
             template.SetActive(false);
             var rect = _panel.GetComponent<RectTransform>();
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -343,6 +334,7 @@ namespace TrainGoesRight.MultiplayerMod
             _hostBar = ReflectionUtil.AsGameObject(clone);
             _hostBar.name = "MultiplayerHostBar";
             _hostBar.SetActive(true);
+            DisableClonedScripts(_hostBar);
             var rect = _hostBar.GetComponent<RectTransform>();
             rect.anchorMin = rect.anchorMax = new Vector2(0, 1);
             rect.pivot = new Vector2(0, 1);
@@ -465,6 +457,7 @@ namespace TrainGoesRight.MultiplayerMod
             _browserPanel = ReflectionUtil.AsGameObject(clone);
             _browserPanel.name = "MultiplayerBrowserPanel";
             _browserPanel.SetActive(true);
+            DisableClonedScripts(_browserPanel);
             var rect = _browserPanel.GetComponent<RectTransform>();
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = new Vector2(760, 600);
@@ -728,11 +721,34 @@ namespace TrainGoesRight.MultiplayerMod
             var textObject = FindDescendant(root, "Text (TMP)") ??
                              FindDescendant(root, "SettingsText") ??
                              root;
+            if (TextCache.TryGetValue(root, out var cached) && cached == text)
+            {
+                return;
+            }
+
             var component = textObject.GetComponent<TextMeshProUGUI>();
             if (component != null)
             {
                 component.SetText(text);
                 component.ForceMeshUpdate();
+                TextCache[root] = text;
+            }
+        }
+
+        private static void DisableClonedScripts(GameObject root)
+        {
+            foreach (var component in root.GetComponentsInChildren<Component>(true))
+            {
+                if (component is Button || component is Graphic || component is TMP_Text ||
+                    component is CanvasRenderer)
+                {
+                    continue;
+                }
+
+                if (component is Behaviour behaviour)
+                {
+                    behaviour.enabled = false;
+                }
             }
         }
 
