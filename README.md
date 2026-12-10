@@ -29,6 +29,19 @@ dotnet build -c Release
 cp bin/Release/net6.0/TrainGoesRight.MultiplayerMod.dll "<Game>/Mods/"
 ```
 
+## CLI
+
+`mpctl.py` talks to ModKit's remote command port (`27016`):
+
+```bash
+./mpctl.py status
+./mpctl.py host 4
+./mpctl.py lobby
+./mpctl.py invite
+./mpctl.py join 109775242715478563
+./mpctl.py leave
+```
+
 ## Host
 
 Wait until the player character is visible before hosting. Hosting during the
