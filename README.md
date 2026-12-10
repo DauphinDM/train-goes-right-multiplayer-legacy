@@ -1,5 +1,5 @@
 > **Legacy demo mod.** This targets the old demo build and is superseded by
-> [train-goes-right-lobby-ui](https://github.com/DauphinDM/train-goes-right-lobby-ui)
+> [train-goes-right-multiplayer](https://github.com/DauphinDM/train-goes-right-multiplayer)
 > for the retail game.
 
 # Train Goes Right Multiplayer Mod
